@@ -46,7 +46,7 @@ jobs:
 
       - name: Build package
         run: |
-          make clean package messages=yes
+          make clean package messages=yes FINALPACKAGE=1
 
       - name: Collect build outputs
         if: always()
