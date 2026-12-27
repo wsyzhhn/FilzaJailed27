@@ -12,13 +12,18 @@ permissions:
 jobs:
   build:
     name: Build Theos tweak
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
         with:
           ref: fix/filza-activation-device-info
           submodules: recursive
+
+      - name: Resolve Homebrew OpenSSL conflict
+        run: |
+          brew unlink openssl@1.1 || true
+          brew list --versions openssl@1.1 openssl@3 || true
 
       - name: Set up Theos
         uses: Randomblock1/theos-action@v1
@@ -43,10 +48,10 @@ jobs:
         run: |
           mkdir -p build-output
           if [ -d packages ]; then
-            find packages -maxdepth 1 -type f -name '*.deb' -exec cp {} build-output/ \;
+            find packages -maxdepth 1 -type f -name '*.deb' -exec cp {} build-output/ \\;
           fi
-          find .theos/obj -type f -name '*.dylib' -exec cp {} build-output/ \; 2>/dev/null || true
-          find . -maxdepth 3 -type f -name '*.log' -exec cp {} build-output/ \; 2>/dev/null || true
+          find .theos/obj -type f -name '*.dylib' -exec cp {} build-output/ \\; 2>/dev/null || true
+          find . -maxdepth 3 -type f -name '*.log' -exec cp {} build-output/ \\; 2>/dev/null || true
           ls -lah build-output || true
 
       - name: Upload build artifacts
