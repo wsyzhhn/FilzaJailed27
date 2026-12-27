@@ -1,0 +1,59 @@
+name: Build FilzaJailed27
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/filza-activation-device-info
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Theos tweak
+    runs-on: macos-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: fix/filza-activation-device-info
+          submodules: recursive
+
+      - name: Set up Theos
+        uses: Randomblock1/theos-action@v1
+        with:
+          theos-dir: theos
+          theos-src: https://github.com/theos/theos
+          theos-sdks: https://github.com/theos/sdks
+          theos-sdks-branch: master
+
+      - name: Verify build environment
+        run: |
+          echo "THEOS=$THEOS"
+          test -f "$THEOS/makefiles/common.mk"
+          ls "$THEOS/sdks"
+
+      - name: Build package
+        run: |
+          make clean package messages=yes
+
+      - name: Collect build outputs
+        if: always()
+        run: |
+          mkdir -p build-output
+          if [ -d packages ]; then
+            find packages -maxdepth 1 -type f -name '*.deb' -exec cp {} build-output/ \;
+          fi
+          find .theos/obj -type f -name '*.dylib' -exec cp {} build-output/ \; 2>/dev/null || true
+          find . -maxdepth 3 -type f -name '*.log' -exec cp {} build-output/ \; 2>/dev/null || true
+          ls -lah build-output || true
+
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FilzaJailed27-build
+          path: build-output/*
+          if-no-files-found: warn
+          retention-days: 14
