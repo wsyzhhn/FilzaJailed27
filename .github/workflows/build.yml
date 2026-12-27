@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     name: Build Theos tweak
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
