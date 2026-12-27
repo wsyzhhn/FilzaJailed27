@@ -44,6 +44,7 @@ jobs:
           clang --version
           ldid -h >/dev/null 2>&1 || true
 
+      # Build from the selected branch revision as a production package.
       - name: Build package
         run: |
           make clean package messages=yes FINALPACKAGE=1
