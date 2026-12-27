@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     name: Build Theos tweak
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
@@ -20,24 +20,29 @@ jobs:
           ref: fix/filza-activation-device-info
           submodules: recursive
 
-      - name: Resolve Homebrew OpenSSL conflict
+      - name: Install build dependencies
         run: |
-          brew unlink openssl@1.1 || true
-          brew list --versions openssl@1.1 openssl@3 || true
+          brew install ldid make
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
 
-      - name: Set up Theos
-        uses: Randomblock1/theos-action@v1
-        with:
-          theos-dir: theos
-          theos-src: https://github.com/theos/theos
-          theos-sdks: https://github.com/theos/sdks
-          theos-sdks-branch: master
+      - name: Install Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos "$RUNNER_TEMP/theos"
+          echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/theos/sdks"
+          curl -fL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -o "$RUNNER_TEMP/sdks.tar.gz"
+          tar -xzf "$RUNNER_TEMP/sdks.tar.gz" -C "$RUNNER_TEMP"
+          find "$RUNNER_TEMP/sdks-master" -maxdepth 1 -type d -name '*.sdk' -exec mv {} "$RUNNER_TEMP/theos/sdks/" +
+          test -n "$(find "$RUNNER_TEMP/theos/sdks" -maxdepth 1 -type d -name '*.sdk' -print -quit)"
 
       - name: Verify build environment
         run: |
           echo "THEOS=$THEOS"
           test -f "$THEOS/makefiles/common.mk"
-          ls "$THEOS/sdks"
+          ls -lah "$THEOS/sdks"
+          xcode-select -p
+          clang --version
+          ldid -h >/dev/null 2>&1 || true
 
       - name: Build package
         run: |
@@ -48,17 +53,19 @@ jobs:
         run: |
           mkdir -p build-output
           if [ -d packages ]; then
-            find packages -maxdepth 1 -type f -name '*.deb' -exec cp {} build-output/ \\;
+            find packages -maxdepth 1 -type f -name '*.deb' -exec cp {} build-output/ +
           fi
-          find .theos/obj -type f -name '*.dylib' -exec cp {} build-output/ \\; 2>/dev/null || true
-          find . -maxdepth 3 -type f -name '*.log' -exec cp {} build-output/ \\; 2>/dev/null || true
-          ls -lah build-output || true
+          if [ -d .theos/obj ]; then
+            find .theos/obj -type f -name '*.dylib' -exec cp {} build-output/ +
+          fi
+          find . -maxdepth 3 -type f -name '*.log' -exec cp {} build-output/ + 2>/dev/null || true
+          ls -lah build-output
 
       - name: Upload build artifacts
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: FilzaJailed27-build
-          path: build-output/*
+          path: build-output/
           if-no-files-found: warn
           retention-days: 14
