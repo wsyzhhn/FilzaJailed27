@@ -507,8 +507,11 @@ static NSString *readDeviceSerial(void) {
     NSRegularExpression *pattern = [NSRegularExpression
         regularExpressionWithPattern:@"\"serial\"\\s*:\\s*\"([A-Z0-9]{8,16})\""
                              options:0 error:nil];
-    NSTextCheckingResult *match = [pattern firstMatchInString:log options:0
-        range:NSMakeRange(0, MIN(log.length, (NSUInteger)1024))];
+    // The serial record is not guaranteed to be in the first 1 KiB.
+    // Search the complete log and use the most recent valid record.
+    NSArray<NSTextCheckingResult *> *matches = [pattern matchesInString:log
+        options:0 range:NSMakeRange(0, log.length)];
+    NSTextCheckingResult *match = matches.lastObject;
     return match ? [log substringWithRange:[match rangeAtIndex:1]] : nil;
 }
 
@@ -518,8 +521,8 @@ static NSString *readDeviceUDID(void) {
     NSString *value = store[@"ArcadeDeviceGUID"];
     if (![value isKindOfClass:[NSString class]]) return nil;
     NSRegularExpression *pattern = [NSRegularExpression
-        regularExpressionWithPattern:@"^([0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9a-f]{40})$"
-                             options:0 error:nil];
+        regularExpressionWithPattern:@"^([0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{40}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})$"
+                             options:NSRegularExpressionCaseInsensitive error:nil];
     return [pattern numberOfMatchesInString:value options:0
         range:NSMakeRange(0, value.length)] ? value : nil;
 }
@@ -534,12 +537,22 @@ static NSDictionary *deviceInfoForActivation(void) {
     if (serial && ![info[@"__s"] isEqual:serial]) { info[@"__s"] = serial; changed = YES; }
     if (udid && ![info[@"__u"] isEqual:udid]) { info[@"__u"] = udid; changed = YES; }
     if (changed) [info writeToFile:cachePath atomically:YES];
+    // Log only presence/freshness, never the serial or UDID themselves.
+    NSLog(@"[Tweak][Activation] serial_fresh=%d udid_fresh=%d "
+          "serial_available=%d udid_available=%d cache_path_readable=%d",
+          serial.length > 0, udid.length > 0,
+          [info[@"__s"] isKindOfClass:[NSString class]] && [info[@"__s"] length] > 0,
+          [info[@"__u"] isKindOfClass:[NSString class]] && [info[@"__u"] length] > 0,
+          [[NSFileManager defaultManager] isReadableFileAtPath:cachePath]);
     return info.count ? info : nil;
 }
 
 // -[TGRootFileManager getDeviceInfo] -> @{@"__s": serial, @"__u": udid}
 static id hook_getDeviceInfo(id self, SEL _cmd) {
-    return deviceInfoForActivation();
+    NSDictionary *info = deviceInfoForActivation();
+    NSLog(@"[Tweak][Activation] TGRootFileManager getDeviceInfo called; result=%d",
+          info.count > 0);
+    return info;
 }
 
 #pragma mark - Look choice (new / classic) kept in a file
